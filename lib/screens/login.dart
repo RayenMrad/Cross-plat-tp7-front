@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:tp7_front/models/user.dart';
 import 'package:tp7_front/screens/dashboard.dart';
 import 'package:tp7_front/screens/register.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class Login extends StatefulWidget {
   const Login({Key? key}) : super(key: key);
@@ -20,6 +21,11 @@ class _LoginState extends State<Login> {
 
   String url = "http://10.0.2.2:8088/login";
 
+  Future<void> saveToken(String token) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('jwt_token', token);
+  }
+
   Future<User> login(String email, String password) async {
     var res = await http.post(
       Uri.parse(url),
@@ -28,22 +34,40 @@ class _LoginState extends State<Login> {
     );
 
     if (res.statusCode == 200 && res.body.isNotEmpty) {
-      return User.fromMap(jsonDecode(res.body));
+      final data = jsonDecode(res.body);
+      if (data.containsKey("error")) {
+        throw Exception('Invalid credentials');
+      }
+      return User.fromMap(data);
     } else {
       throw Exception('Invalid credentials');
     }
   }
 
-  handleLogin() async {
+  Future<void> handleLogin() async {
     if (_formKey.currentState!.validate()) {
       try {
         User user = await login(
-          _emailController.text,
-          _passwordController.text,
+          _emailController.text.trim(),
+          _passwordController.text.trim(),
         );
-        Navigator.push(
+
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('jwt_token', user.token);
+        await prefs.setInt('user_id', user.id);
+        await prefs.setString('user_email', user.email);
+
+        // 3️⃣ Navigate to dashboard
+        Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (context) => Dashboard(user: user)),
+        );
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Connexion réussie ✅'),
+            backgroundColor: Colors.green,
+          ),
         );
       } catch (e) {
         ScaffoldMessenger.of(context).showSnackBar(
